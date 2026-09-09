@@ -83,6 +83,13 @@ public:
     _matrix[y][x] = c;
   }
 
+  // Reads back whatever color is currently stored at (x, y). Out-of-range
+  // coordinates return a default (blank) Color.
+  Color getPixel(uint8_t x, uint8_t y) const {
+    if (x >= WIDTH || y >= HEIGHT) return Color();
+    return _matrix[y][x];
+  }
+
   // Sets the whole buffer from an RGB array, e.g. uint8_t picture[HEIGHT][WIDTH][3].
   // Pixels that are (0,0,0) are left untouched (skipped) rather than overwritten,
   // matching the original behavior.
