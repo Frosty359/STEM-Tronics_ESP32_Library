@@ -26,18 +26,24 @@ public:
   void update() {
     _x = analogRead(_xPin);
     _y = analogRead(_yPin);
-    _pressed = digitalRead(_btnPin) == LOW;
+    bool pressing = digitalRead(_btnPin) == LOW;
+    if (pressing && !_pressing) {
+    _pressed = !_pressed; // Flip the toggle state
+    }
+    _pressing = pressing;
   }
 
   // Normalized -1.0 .. 1.0, with dead zone handling
   float xNorm() const { return normalize(_x, _centerX); }
-  float yNorm() const { return normalize(_y, _centerY); }
+  float yNorm() const { return -(normalize(_y, _centerY)); }
+  bool pressing() const { return _pressing; }
   bool pressed() const { return _pressed; }
 
 private:
   uint8_t _xPin, _yPin, _btnPin;
   int _x = 512, _y = 512;
   int _centerX = 2048, _centerY = 2048; // fallback until begin() runs
+  bool _pressing = false;
   bool _pressed = false;
 
   static float normalize(int raw, int center) {

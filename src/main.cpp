@@ -13,26 +13,23 @@ void setup() {
   matrix.begin(12);
   joystick.begin();
 
+  matrix.drawDiamond(8, 8, 6, matrix.solid(255, 0, 0), false);
+
 }
 
 void loop() {
-  matrix.clear();
+  joystick.update();  
 
-  matrix.update();
-  joystick.update();
-  cursor.update(joystick);
-
-  matrix.drawDiamond(8, 8, 6, matrix.solid(255, 0, 0), false);
-
-  cursor.drawPulse(matrix);
-
-  Serial.print("X: ");
-  Serial.print(joystick.xNorm());
-  Serial.print(" Y: ");
-  Serial.println(joystick.yNorm());
   if (joystick.pressed()) {
-    Serial.println("Button pressed");
+    cursor.selectColor(matrix, joystick);
+  } else if (joystick.pressing() && !joystick.pressed()) {
+    cursor.commitColor(matrix, joystick);
+  } else{
+    cursor.drawPulse(matrix);
+    cursor.update(joystick);
   }
+  
+  matrix.update();
 
-  delay(80);
+  delay(20);
 }
