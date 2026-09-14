@@ -20,16 +20,7 @@ void setup() {
 }
 
 void loop() {
-  joystick.update();  
-
-  if (joystick.pressed()) {
-    cursor.selectColor(matrix, joystick);
-  } else if (joystick.pressing() && !joystick.pressed()) {
-    cursor.commitColor(matrix, joystick);
-  } else{
-    cursor.drawPulse(matrix);
-    cursor.update(joystick);
-  }
+  cursor.update(matrix, joystick);
   
   matrix.update();
 
