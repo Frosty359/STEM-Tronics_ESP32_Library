@@ -36,6 +36,8 @@ public:
   // Normalized -1.0 .. 1.0, with dead zone handling
   float xNorm() const { return normalize(_x, _centerX); }
   float yNorm() const { return -(normalize(_y, _centerY)); }
+  float getX() const { return _x; }
+  float getY() const { return _y; }
   bool pressing() const { return _pressing; }
   bool pressed() const { return _pressed; }
 

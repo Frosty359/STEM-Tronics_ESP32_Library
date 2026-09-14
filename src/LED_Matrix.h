@@ -124,7 +124,7 @@ public:
     }
   }
 
-  // Draws a rectangle outline with the given top-left corner, width, height, and color.
+  // Draws a rectangle outline with the given bottom-left corner, width, height, and color.
   void drawRect(float x, float y, float width, float height, Color c, bool fill = true) {
     for (uint8_t px = 0; px < WIDTH; px++) {
       for (uint8_t py = 0; py < HEIGHT; py++) {

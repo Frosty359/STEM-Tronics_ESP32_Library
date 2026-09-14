@@ -3,28 +3,7 @@
 #include "LED_Matrix.h"
 #include "Joystick.h"
 
-/*
- * MatrixCursor
- * ------------
- * Owns cursor position and interprets joystick button input as one of
- * four modes:
- *
- *   IDLE          - cursor pulses in place, moves with the stick.
- *   SELECTING     - button held (short tap so far): cursor sits still,
- *                   previews a color chosen from stick angle/distance.
- *   ERASING       - button held past LONG_PRESS_MS: cursor can move,
- *                   erases whatever pixel it's over as you drag it.
- *   LINE_PREVIEW  - after releasing from SELECTING: the selected color is
- *                   committed at that point, and a preview line follows
- *                   the cursor from there until the next tap commits it
- *                   permanently.
- *
- * NOTE ON BUTTON SEMANTICS: this assumes Joystick::pressed() is a LEVEL
- * reading -- true for the entire time the button is physically held down,
- * not just a single-frame edge. Short-press vs. long-press is timed here
- * with millis(). If your Joystick reports pressed() as an edge instead,
- * this will need a small adjustment.
- */
+
 class MatrixCursor {
 public:
   MatrixCursor(uint8_t width, uint8_t height, int startX = 0, int startY = 0)
