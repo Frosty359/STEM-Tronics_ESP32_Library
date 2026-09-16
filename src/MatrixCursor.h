@@ -32,6 +32,14 @@ public:
     _lastMoveTime = millis();
   }
 
+  void setX(int x) {
+    _x = constrain(x, 0, _width - 1);
+  }
+
+  void setY(int y) {
+    _y = constrain(y, 0, _height - 1);
+  }
+
   template <uint8_t W, uint8_t H, uint8_t PIN, EOrder ORDER>
   void drawPulse(LEDMatrix<W, H, PIN, ORDER> &matrix) {
     restorePreviousPixel(matrix);
