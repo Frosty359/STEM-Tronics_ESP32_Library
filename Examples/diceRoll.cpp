@@ -16,25 +16,25 @@ void drawDice5();
 void drawDice6();
 
 void setup() {
-  Serial.begin(115200); //Serial band line to talk to ESP so we can 
+    Serial.begin(115200); //Serial band line to talk to ESP so we can 
                         //see the output in the serial monitor.
 
-  matrix.begin(); // Initialize the matrix (gets all the pins ready to talk to the matrix)
+    matrix.begin(); // Initialize the matrix (gets all the pins ready to talk to the matrix)
 
-  //uncomment the following line if you want to only roll the dice at startup and not in the loop
-  //rollDice();
+    //uncomment the following line if you want to only roll the dice at startup and not in the loop
+    rollDice();
 
 }
 
 void loop() {
-  matrix.clear(); // Clear the matrix after displaying the dice face
+    matrix.clear(); // Clear the matrix after displaying the dice face
 
-  rollDice(); // Call the rollDice function to display a random dice face
+    rollDice(); // Call the rollDice function to display a random dice face
 
-  matrix.update(); // Update the matrix to show the changes made in the rollDice function
+    matrix.update(); // Update the matrix to show the changes made in the rollDice function
 
-  // Delay for a short period before next roll 
-  delay(2000); // Wait for 2 seconds
+    // Delay for a short period before next roll 
+    delay(2000); // Wait for 2 seconds
 }
 
 void drawDice1() {
