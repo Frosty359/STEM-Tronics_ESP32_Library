@@ -1,6 +1,7 @@
 #include <LED_Matrix.h> // import the LED_Matrix library
 #include <Joystick.h> // import the Joystick library
 #include <MatrixCursor.h> // import the MatrixCursor library
+#include <MatrixDrawer.h> // import the MatrixDrawer library
 #include <Arduino.h>
 
 
@@ -12,6 +13,9 @@ Joystick joystick(32, 33, 25); // X-axis pin, Y-axis pin, button pin
 
 MatrixCursor cursor(16, 16); // Create a cursor object that uses the matrix dimensions
                              // MatrixCursor(width, height, start_x optional, start_y optional) objectName;
+
+MatrixDrawer drawer(cursor); // creates a drawer for the cursor
+                            // MatrixDrawer(cursor)
 
 void moveCursor();
 
@@ -27,6 +31,8 @@ void setup() {
 void loop() {
     //introduce how the loop function of an arduino works
     // aka setup only runs once then the ESP will loop this code forever
+
+    joystick.update(); // Update the joystick state to read the latest values
 
     //introduce how the joystick works and how to read the values of the joystick
     
@@ -52,13 +58,13 @@ void loop() {
     
     //this logic comes later, first we write moveCursor();
     if (joystick.pressed()){
-        cursor.selectColor(matrix, joystick); //if button is pressed down we select a color
+        drawer.selectColor(matrix, joystick); //if button is pressed down we select a color
                                               //.selectColor needs the matrix and joystick passed
     }
     else if (joystick.pressing() && !joystick.pressed()){ // if we are currently pressing and no longer pressed down
                                                           // means we pressed it a second time
 
-        cursor.commitColorAndStartLine(matrix, joystick); // commits the color to the LEDs
+        drawer.commitColorAndStartLine(matrix, joystick); // commits the color to the LEDs
     }
     else{ // if we are not pressing we just move
         moveCursor();
@@ -67,7 +73,6 @@ void loop() {
 
     //important to update to have the values and LED show and work properly
     matrix.update(); // Update the matrix to show the changes made in the loop function
-    joystick.update(); // Update the joystick state to read the latest values
 
     delay(100); // Delay for a short period to control the update rate in milliseconds
 }

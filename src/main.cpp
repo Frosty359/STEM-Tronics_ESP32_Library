@@ -1,6 +1,7 @@
 #include <LED_Matrix.h>
 #include <Joystick.h>
 #include <MatrixCursor.h>
+#include <MatrixDrawer.h>
 #include <Navi.h>
 #include <Arduino.h>
 
@@ -8,6 +9,7 @@
 LEDMatrix<16, 16, 23> matrix; // 16x16 matrix, data pin 23
 Joystick joystick(32, 33, 25); // X-axis pin, Y-axis pin, button pin
 MatrixCursor cursor(16, 16); // width, height, start x, start y
+MatrixDrawer drawer(cursor);
 
 Navi<16, 16, 23> navi(0, 0);
 
@@ -35,7 +37,7 @@ void loop() {
   // Render Navi's animations onto matrix frame buffer
   navi.update(matrix);
 
-  cursor.update(matrix, joystick);
+  drawer.update(matrix, joystick);
   
   matrix.update();
 
