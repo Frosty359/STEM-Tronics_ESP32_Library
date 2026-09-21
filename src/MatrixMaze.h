@@ -14,11 +14,24 @@
  *   SELECTSTART - move the cursor, tap to place the start point (blue).
  *   SELECTEND   - move the cursor, tap to place the end point (green).
  *   DRAWWALL    - tap to anchor a wall line, move to preview it, tap again
- *                 to commit it (red). Long-press when finished building.
+ *                 to commit it (red). Committing toggles each pixel the
+ *                 line touches: empty cells become wall, existing wall
+ *                 cells are erased -- so drawing back over a wall removes
+ *                 it. Long-press when finished building.
  *   PLAY        - cursor jumps to the start point and can only move through
  *                 open cells; walls block it. Reach the end to win.
- *   WIN         - end flashes; tap to build a new maze from scratch.
+ *   WIN         - end flashes and a couple of rings ripple outward from it;
+ *                 tap to build a new maze from scratch.
  *
+ * WHY A SEPARATE WALL GRID:
+ * The matrix is a display buffer, not game state. Asking "is this pixel
+ * red?" to detect a wall would break as soon as the cursor pulse dims the
+ * pixel it's sitting on. So _walls[][] is the source of truth, and the
+ * matrix is redrawn from it every frame. That also means preview lines and
+ * the cursor need no save/restore bookkeeping -- the next redraw erases them.
+ *
+ * Assumes Joystick::pressing() is a LEVEL reading (true the whole time the
+ * button is held), same as MatrixDrawer.
  */
 class MatrixMaze {
 public:
@@ -33,6 +46,7 @@ public:
     handleInputs(matrix, stick);
     drawMaze(matrix);
     drawCursor(matrix);
+    if (_mode == Mode::WIN) drawWinAnimation(matrix);
   }
 
   template <uint8_t W, uint8_t H, uint8_t PIN, EOrder ORDER>
@@ -81,6 +95,9 @@ public:
         if (longPress) {
           _longPressHandled = true;
           _hasAnchor = false;      // discard any half-drawn wall
+          if (!hasAnyWalls(W, H)) {
+            generateRandomMaze(W, H); // empty board: build one instead of playing an open room
+          }
           startPlaying();
         } else if (justReleased && !_longPressHandled) {
           if (!_hasAnchor) {
@@ -133,6 +150,10 @@ private:
   // which is nothing on an ESP32. Raise if you use a bigger matrix.
   static const uint8_t MAX_DIM = 32;
 
+  // How many times generateRandomMaze() will retry with fewer walls before
+  // giving up and falling back to an empty (trivially solvable) board.
+  static const uint8_t MAZE_GEN_MAX_ATTEMPTS = 15;
+
   MatrixCursor &_cursor;
 
   Mode _mode = Mode::SELECTSTART;
@@ -172,18 +193,107 @@ private:
     return false;
   }
 
+  // Toggles every pixel the line touches: empty -> wall, wall -> empty.
+  // That's what makes "draw a wall over an existing wall" erase it.
   void commitWallLine(int x0, int y0, int x1, int y1) {
     int px[MAX_LINE], py[MAX_LINE];
     uint8_t n = bresenhamLine(x0, y0, x1, y1, px, py, MAX_LINE);
     for (uint8_t i = 0; i < n; i++) {
       if (!isReserved(px[i], py[i]) &&
           px[i] >= 0 && py[i] >= 0 && px[i] < MAX_DIM && py[i] < MAX_DIM) {
+        _walls[py[i]][px[i]] = !_walls[py[i]][px[i]];
+      }
+    }
+  }
+
+  bool hasAnyWalls(uint8_t w, uint8_t h) const {
+    for (uint8_t y = 0; y < h; y++)
+      for (uint8_t x = 0; x < w; x++)
+        if (_walls[y][x]) return true;
+    return false;
+  }
+
+  // Drops one random straight wall segment onto the board (start/end cells
+  // are skipped automatically via isReserved). Unlike commitWallLine, this
+  // always ADDS wall rather than toggling -- generation builds up from a
+  // cleared board, it never needs to erase.
+  void placeRandomWallSegment(uint8_t w, uint8_t h) {
+    int x0 = random(0, w);
+    int y0 = random(0, h);
+    int x1 = random(0, w);
+    int y1 = random(0, h);
+
+    int px[MAX_LINE], py[MAX_LINE];
+    uint8_t n = bresenhamLine(x0, y0, x1, y1, px, py, MAX_LINE);
+    for (uint8_t i = 0; i < n; i++) {
+      if (px[i] >= 0 && py[i] >= 0 && px[i] < w && py[i] < h &&
+          !isReserved(px[i], py[i])) {
         _walls[py[i]][px[i]] = true;
       }
     }
   }
 
-  void startPlaying() {
+  // BFS flood fill from the start cell: true if the end cell is reachable
+  // through open (non-wall) cells. Used to reject unsolvable random layouts.
+  // The visited/queue buffers are `static` so they live in .bss rather than
+  // on the stack -- at MAX_DIM=32 that's ~3KB, too much to want on the stack
+  // of a function that might get called from deep in the input handler.
+  bool isSolvable(uint8_t w, uint8_t h) {
+    static bool visited[MAX_DIM][MAX_DIM];
+    for (uint8_t y = 0; y < h; y++)
+      for (uint8_t x = 0; x < w; x++)
+        visited[y][x] = false;
+
+    static uint8_t qx[MAX_DIM * MAX_DIM];
+    static uint8_t qy[MAX_DIM * MAX_DIM];
+    uint16_t head = 0, tail = 0;
+
+    qx[tail] = (uint8_t)_startX;
+    qy[tail] = (uint8_t)_startY;
+    tail++;
+    visited[_startY][_startX] = true;
+
+    const int dxs[4] = { 1, -1, 0, 0 };
+    const int dys[4] = { 0, 0, 1, -1 };
+
+    while (head < tail) {
+      uint8_t cx = qx[head], cy = qy[head];
+      head++;
+      if (cx == _endX && cy == _endY) return true;
+
+      for (uint8_t d = 0; d < 4; d++) {
+        int nx = cx + dxs[d];
+        int ny = cy + dys[d];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        if (visited[ny][nx] || _walls[ny][nx]) continue;
+        visited[ny][nx] = true;
+        qx[tail] = (uint8_t)nx;
+        qy[tail] = (uint8_t)ny;
+        tail++;
+      }
+    }
+    return false;
+  }
+
+  // Builds a random maze by dropping wall segments and checking solvability,
+  // retrying with fewer segments each time until one works. Guaranteed to
+  // terminate: at 0 extra segments the board is empty, which is always
+  // solvable, so the loop can't fail to produce a playable result.
+  void generateRandomMaze(uint8_t w, uint8_t h) {
+    uint8_t baseSegments = (w + h) / 3; // rough wall density, tune to taste
+
+    for (uint8_t attempt = 0; attempt < MAZE_GEN_MAX_ATTEMPTS; attempt++) {
+      clearWalls();
+      uint8_t segments = (baseSegments > attempt) ? (baseSegments - attempt) : 0;
+      for (uint8_t i = 0; i < segments; i++) {
+        placeRandomWallSegment(w, h);
+      }
+      if (isSolvable(w, h)) return;
+    }
+    clearWalls(); // fallback: guaranteed-solvable empty board
+  }
+
+  void startPlaying(){
     _cursor.setPosition(_startX, _startY);
     _lastPlayMove = millis();
     _mode = Mode::PLAY;
@@ -232,14 +342,18 @@ private:
       }
     }
 
-    // Live preview of the wall line currently being drawn.
+    // Live preview of the wall line currently being drawn. Colored per
+    // pixel: dim red where it'll add a wall, dim gray where it'll erase
+    // one that's already there (see commitWallLine's toggle logic).
     if (_mode == Mode::DRAWWALL && _hasAnchor) {
       int px[MAX_LINE], py[MAX_LINE];
       uint8_t n = bresenhamLine(_anchorX, _anchorY, _cursor.x(), _cursor.y(),
                                 px, py, MAX_LINE);
       for (uint8_t i = 0; i < n; i++) {
         if (!isReserved(px[i], py[i])) {
-          matrix.setPixel(px[i], py[i], matrix.solid(60, 0, 0)); // dimmer = not committed yet
+          bool willErase = isWall(px[i], py[i]);
+          matrix.setPixel(px[i], py[i],
+              willErase ? matrix.solid(70, 70, 70) : matrix.solid(60, 0, 0));
         }
       }
     }
@@ -281,6 +395,29 @@ private:
         matrix.solid(uint8_t(r * brightness),
                       uint8_t(g * brightness),
                       uint8_t(b * brightness)));
+  }
+
+  // A couple of rings expand outward from the end point on a loop, each
+  // fading out as it grows, using drawCircle's fill=false outline mode.
+  // The two rings are offset by half a cycle so a new one starts as the
+  // other fades -- a simple ripple effect.
+  template <uint8_t W, uint8_t H, uint8_t PIN, EOrder ORDER>
+  void drawWinAnimation(LEDMatrix<W, H, PIN, ORDER> &matrix) {
+    const float period = 1500.0f;       // ms for one ring's full expansion
+    const float maxRadius = sqrtf(float(W) * W + float(H) * H) / 2.0f + 1.0f;
+    const uint8_t RING_COUNT = 2;
+
+    unsigned long elapsed = millis() - _winTime;
+
+    for (uint8_t ring = 0; ring < RING_COUNT; ring++) {
+      float offset = ring * (period / RING_COUNT);
+      float phase = fmodf((float)elapsed + offset, period) / period; // 0..1, loops
+      float radius = phase * maxRadius;
+      uint8_t brightness = uint8_t(150.0f * (1.0f - phase)); // fades as it grows
+
+      matrix.drawCircle((float)_endX, (float)_endY, radius,
+                         matrix.solid(0, brightness, 0), false);
+    }
   }
 
   static const uint8_t MAX_LINE = 64;
