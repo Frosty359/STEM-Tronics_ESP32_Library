@@ -150,9 +150,9 @@ private:
   // which is nothing on an ESP32. Raise if you use a bigger matrix.
   static const uint8_t MAX_DIM = 32;
 
-  // How many times generateRandomMaze() will retry with fewer walls before
-  // giving up and falling back to an empty (trivially solvable) board.
-  static const uint8_t MAZE_GEN_MAX_ATTEMPTS = 15;
+  // Wilson's algorithm operates on cells at every other matrix pixel
+  // (0, 2, 4, ...), so the cell grid is half MAX_DIM in each dimension.
+  static const uint8_t MAX_CELLS = MAX_DIM / 2;
 
   MatrixCursor &_cursor;
 
@@ -213,31 +213,130 @@ private:
     return false;
   }
 
-  // Drops one random straight wall segment onto the board (start/end cells
-  // are skipped automatically via isReserved). Unlike commitWallLine, this
-  // always ADDS wall rather than toggling -- generation builds up from a
-  // cleared board, it never needs to erase.
-  void placeRandomWallSegment(uint8_t w, uint8_t h) {
-    int x0 = random(0, w);
-    int y0 = random(0, h);
-    int x1 = random(0, w);
-    int y1 = random(0, h);
+  // Fills every cell with wall -- the starting state Wilson's algorithm
+  // carves into, as opposed to clearWalls()'s "everything open" state.
+  void fillWalls(uint8_t w, uint8_t h) {
+    for (uint8_t y = 0; y < h; y++)
+      for (uint8_t x = 0; x < w; x++)
+        _walls[y][x] = true;
+  }
 
-    int px[MAX_LINE], py[MAX_LINE];
-    uint8_t n = bresenhamLine(x0, y0, x1, y1, px, py, MAX_LINE);
-    for (uint8_t i = 0; i < n; i++) {
-      if (px[i] >= 0 && py[i] >= 0 && px[i] < w && py[i] < h &&
-          !isReserved(px[i], py[i])) {
-        _walls[py[i]][px[i]] = true;
+  // Cell (cx, cy) lives on the matrix at (2*cx, 2*cy); the pixel between
+  // two adjacent cells is their passage/wall.
+  void openCell(int cx, int cy) { _walls[cy * 2][cx * 2] = false; }
+  void openPassage(int cx, int cy, int nx, int ny) { _walls[cy + ny][cx + nx] = false; }
+
+  // Wilson's algorithm: builds a uniform-random spanning tree over the cell
+  // grid using loop-erased random walks, which is what makes it produce an
+  // actual maze (every cell reachable by exactly one path, no loops, no
+  // isolated pockets) rather than random clutter.
+  //
+  // The trick that avoids needing a dynamic path stack: cellDir[y][x] records
+  // which direction the walk left cell (x,y) in. If the walk revisits a cell
+  // already recorded in this walk, overwriting its direction automatically
+  // erases the loop -- by the time we trace the path back, only the direction
+  // recorded on THIS pass through each cell survives.
+  void wilsonsCarve(uint8_t cellsW, uint8_t cellsH) {
+    static bool inMaze[MAX_CELLS][MAX_CELLS];
+    static int8_t cellDir[MAX_CELLS][MAX_CELLS];
+    const int dxs[4] = { 0, 0, -1, 1 };
+    const int dys[4] = { -1, 1, 0, 0 };
+
+    for (uint8_t y = 0; y < cellsH; y++)
+      for (uint8_t x = 0; x < cellsW; x++)
+        inMaze[y][x] = false;
+
+    int startCx = random(0, cellsW);
+    int startCy = random(0, cellsH);
+    inMaze[startCy][startCx] = true;
+    openCell(startCx, startCy);
+
+    uint16_t remaining = (uint16_t)cellsW * cellsH - 1;
+
+    while (remaining > 0) {
+      // Pick a random cell not yet in the maze to start this walk from.
+      int wx, wy;
+      do {
+        wx = random(0, cellsW);
+        wy = random(0, cellsH);
+      } while (inMaze[wy][wx]);
+
+      for (uint8_t y = 0; y < cellsH; y++)
+        for (uint8_t x = 0; x < cellsW; x++)
+          cellDir[y][x] = -1;
+
+      // Loop-erased random walk until it wanders into the existing maze.
+      int cx = wx, cy = wy;
+      while (!inMaze[cy][cx]) {
+        int d, nx, ny;
+        do {
+          d = random(0, 4);
+          nx = cx + dxs[d];
+          ny = cy + dys[d];
+        } while (nx < 0 || ny < 0 || nx >= cellsW || ny >= cellsH);
+        cellDir[cy][cx] = (int8_t)d;
+        cx = nx;
+        cy = ny;
+      }
+
+      // Retrace from the walk's start, carving as we go, following only
+      // the LAST-recorded direction for each cell -- any loop the walk
+      // took got overwritten above and simply isn't retraced.
+      cx = wx;
+      cy = wy;
+      while (!inMaze[cy][cx]) {
+        inMaze[cy][cx] = true;
+        remaining--;
+        openCell(cx, cy);
+        int d = cellDir[cy][cx];
+        int nx = cx + dxs[d];
+        int ny = cy + dys[d];
+        openPassage(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
       }
     }
   }
 
+  // Carves every pixel of a straight horizontal-or-vertical line open.
+  // Used by bridgeToNearestCell()'s two legs -- kept separate from
+  // commitWallLine/bresenhamLine's general use since this one always OPENS
+  // (never toggles) and doesn't need the reserved-cell check.
+  void carveStraight(int x0, int y0, int x1, int y1) {
+    int px[MAX_LINE], py[MAX_LINE];
+    uint8_t n = bresenhamLine(x0, y0, x1, y1, px, py, MAX_LINE);
+    for (uint8_t i = 0; i < n; i++) {
+      if (px[i] >= 0 && py[i] >= 0 && px[i] < MAX_DIM && py[i] < MAX_DIM) {
+        _walls[py[i]][px[i]] = false;
+      }
+    }
+  }
+
+  // Carves a straight corridor from (x, y) to the nearest maze cell, so a
+  // freely-chosen start/end point (which won't generally land exactly on
+  // the cell lattice) ends up connected to the generated maze.
+  //
+  // This has to be an L-shaped path (horizontal leg, then vertical leg),
+  // NOT a single diagonal line: the game only checks/moves orthogonally
+  // (see isSolvable()'s 4-directional BFS and moveWithCollision()), so a
+  // direct diagonal step between (x,y) and its nearest cell -- which
+  // happens whenever x and y are BOTH odd, e.g. the far corner (W-1,H-1)
+  // -- would carve both endpoints open without ever touching the cell that
+  // makes them orthogonally adjacent, leaving them open but unreachable.
+  void bridgeToNearestCell(int x, int y, uint8_t cellsW, uint8_t cellsH) {
+    int cx = constrain(x / 2, 0, cellsW - 1);
+    int cy = constrain(y / 2, 0, cellsH - 1);
+    int targetX = cx * 2, targetY = cy * 2;
+
+    carveStraight(x, y, targetX, y);              // horizontal leg
+    carveStraight(targetX, y, targetX, targetY);  // vertical leg
+  }
+
   // BFS flood fill from the start cell: true if the end cell is reachable
-  // through open (non-wall) cells. Used to reject unsolvable random layouts.
-  // The visited/queue buffers are `static` so they live in .bss rather than
-  // on the stack -- at MAX_DIM=32 that's ~3KB, too much to want on the stack
-  // of a function that might get called from deep in the input handler.
+  // through open (non-wall) cells. Used as generateRandomMaze()'s final
+  // safety net. The visited/queue buffers are `static` so they live in
+  // .bss rather than on the stack -- at MAX_DIM=32 that's ~3KB, too much
+  // to want on the stack of a function called from deep in input handling.
   bool isSolvable(uint8_t w, uint8_t h) {
     static bool visited[MAX_DIM][MAX_DIM];
     for (uint8_t y = 0; y < h; y++)
@@ -275,25 +374,31 @@ private:
     return false;
   }
 
-  // Builds a random maze by dropping wall segments and checking solvability,
-  // retrying with fewer segments each time until one works. Guaranteed to
-  // terminate: at 0 extra segments the board is empty, which is always
-  // solvable, so the loop can't fail to produce a playable result.
+  // Builds a random maze with Wilson's algorithm, then bridges the
+  // already-placed start/end points into it. isSolvable() is kept as a
+  // cheap final safety net -- construction should always yield a solvable
+  // board, but if something's ever off, this falls back to an empty one
+  // rather than trapping the player.
   void generateRandomMaze(uint8_t w, uint8_t h) {
-    uint8_t baseSegments = (w + h) / 3; // rough wall density, tune to taste
+    uint8_t cellsW = w / 2;
+    uint8_t cellsH = h / 2;
 
-    for (uint8_t attempt = 0; attempt < MAZE_GEN_MAX_ATTEMPTS; attempt++) {
+    if (cellsW == 0 || cellsH == 0 || cellsW > MAX_CELLS || cellsH > MAX_CELLS) {
       clearWalls();
-      uint8_t segments = (baseSegments > attempt) ? (baseSegments - attempt) : 0;
-      for (uint8_t i = 0; i < segments; i++) {
-        placeRandomWallSegment(w, h);
-      }
-      if (isSolvable(w, h)) return;
+      return;
     }
-    clearWalls(); // fallback: guaranteed-solvable empty board
+
+    fillWalls(w, h);
+    wilsonsCarve(cellsW, cellsH);
+    bridgeToNearestCell(_startX, _startY, cellsW, cellsH);
+    bridgeToNearestCell(_endX, _endY, cellsW, cellsH);
+
+    if (!isSolvable(w, h)) {
+      clearWalls(); // shouldn't happen, but never leave an unplayable maze
+    }
   }
 
-  void startPlaying(){
+  void startPlaying() {
     _cursor.setPosition(_startX, _startY);
     _lastPlayMove = millis();
     _mode = Mode::PLAY;
