@@ -26,7 +26,9 @@ enum FairyColor {
   COLOR_NAVI_BLUE,   // Classic Navi (Cyan / Blue)
   COLOR_TATL_GOLD,   // Tatl (Yellow / Gold)
   COLOR_TAEL_PURPLE, // Tael (Purple / Violet)
-  COLOR_FAIRY_GREEN  // Healing Fairy (Emerald)
+  COLOR_FAIRY_GREEN,  // Healing Fairy (Emerald)
+  COLOR_GREAT_FAIRY_PINK, // (pink)
+  COLOR_FIRE_RED // (red)
 };
 
 template <uint8_t W, uint8_t H, uint8_t PIN, EOrder ORDER = GRB>
@@ -41,7 +43,7 @@ public:
   void setPosition(int x, int y) { _x = x; _y = y; }
   void setColorScheme(FairyColor scheme) { _colorScheme = scheme; }
   void nextColor() {
-    _colorScheme = static_cast<FairyColor>((_colorScheme + 1) % 4);
+    _colorScheme = static_cast<FairyColor>((_colorScheme + 1) % 6);
   }
 
   // Render & Update an animated frame inside Arduino loop
@@ -84,10 +86,13 @@ private:
   // Wing pixels near their hinge (where they meet the orb) barely move;
   // wing pixels far from the hinge move the most - exactly like a real
   // wing swinging on a joint instead of the whole shape sliding around.
-  static constexpr float WING_HINGE_X    = 6.0f; // roughly where wings meet the body, left-right
-  static constexpr float UPPER_HINGE_Y   = 5.0f; // row where the upper wings attach to the orb
-  static constexpr float LOWER_HINGE_Y   = 9.0f; // row where the lower wings attach to the orb
-  static constexpr float WING_FLAP_AMOUNT = 0.3f; // how far the wing scales in/out around its hinge
+  static constexpr float LEFT_WING_HINGE_X  = 4.5f;
+  static constexpr float RIGHT_WING_HINGE_X = 8.5f;
+
+  static constexpr float UPPER_HINGE_Y = 5.0f;
+  static constexpr float LOWER_HINGE_Y = 9.0f;
+
+  static constexpr float WING_FLAP_ANGLE = 0.35f;
 
   // Shared rendering path for both update() (animated) and drawStill()
   // (static). flapVal/hoverX/hoverY/coreGlow drive the pose; when
@@ -109,11 +114,6 @@ private:
     int xShift = (int)round(hoverX);
     int yShift = (int)round(hoverY);
 
-    // Upper and lower wing pairs scale in opposite phase (one pair
-    // spreading while the other folds), like real wing pairs alternating.
-    float upperScale = 1.0f + flapVal * WING_FLAP_AMOUNT;
-    float lowerScale = 1.0f - flapVal * WING_FLAP_AMOUNT;
-
     // Palette lookup
     CRGB rimColor, coreColor, glowColor;
     getSchemeColors(_colorScheme, rimColor, coreColor, glowColor);
@@ -134,25 +134,42 @@ private:
           // --- WINGS (Highlights & Shadows) ---
           case 1:
           case 2: {
-            // Scale this pixel's position around its wing's hinge point
-            // instead of translating the whole wing - the hinge (closest
-            // to the body) barely moves, the tip swings the most, so it
-            // reads as a wing flapping on a joint and never separates
-            // from the orb it's attached to.
-            float hingeY = UPPER_HINGE_Y;
-            float scale  = upperScale;
-            if (y >= 9) {
-              hingeY = LOWER_HINGE_Y;
-              scale  = lowerScale;
+            bool leftWing = (x < 6);
+
+            float hingeX = leftWing
+                ? LEFT_WING_HINGE_X
+                : RIGHT_WING_HINGE_X;
+
+            float hingeY;
+
+            if (y < 9) {
+                hingeY = UPPER_HINGE_Y;
+            } else {
+                hingeY = LOWER_HINGE_Y;
             }
-            sx = WING_HINGE_X + (x - WING_HINGE_X) * scale;
-            sy = hingeY + (y - hingeY) * scale;
+
+            // Opposite rotation direction for mirrored wings
+            float side = leftWing ? -1.0f : 1.0f;
+            float angle = flapVal * WING_FLAP_ANGLE * side;
+
+            float cosA = cos(angle);
+            float sinA = sin(angle);
+
+            float dx = x - hingeX;
+            float dy = y - hingeY;
+
+            sx = hingeX + dx * cosA - dy * sinA;
+            sy = hingeY + dx * sinA + dy * cosA;
 
             // Wing sparkle / translucent shimmer
             float shimmer = animated
-              ? (0.75f + 0.25f * sin(ms * 0.01f + x * 0.4f + y * 0.3f))
-              : 1.0f;
-            finalColor = (pixelType == 1) ? CRGB(210, 230, 255) : CRGB(130, 155, 195);
+                ? (0.75f + 0.25f * sin(ms * 0.01f + x * 0.4f + y * 0.3f))
+                : 1.0f;
+
+            finalColor = (pixelType == 1)
+                ? CRGB(210, 230, 255)
+                : CRGB(130, 155, 195);
+
             finalColor.nscale8_video((uint8_t)(shimmer * 255));
             break;
           }
@@ -196,8 +213,11 @@ private:
           }
         }
 
-        int targetX = (int)round(sx) + _x + xShift;
-        int targetY = (int)round(15.0f - sy) + _y + yShift;
+        int motionX = (pixelType == 7) ? 0 : xShift;
+        int motionY = (pixelType == 7) ? 0 : yShift;
+
+        int targetX = (int)round(sx) + _x + motionX;
+        int targetY = (int)round(15.0f - sy) + _y + motionY;
 
         matrix.setPixel(targetX, targetY,
           LEDMatrix<W, H, PIN, ORDER>::solid(finalColor.r, finalColor.g, finalColor.b)
@@ -221,6 +241,16 @@ private:
 
   static void getSchemeColors(FairyColor scheme, CRGB &rim, CRGB &core, CRGB &glow) {
     switch (scheme) {
+      case COLOR_FIRE_RED:
+        rim  = CRGB(200, 25, 0);
+        core = CRGB(255, 50, 10);
+        glow = CRGB(255, 100, 60);
+        break;
+      case COLOR_GREAT_FAIRY_PINK:
+        rim  = CRGB(90, 0, 55);
+        core = CRGB(230, 40, 150);
+        glow = CRGB(255, 140, 220);
+        break;
       case COLOR_TATL_GOLD:
         rim  = CRGB(110, 75, 0);
         core = CRGB(255, 175, 0);

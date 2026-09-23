@@ -32,10 +32,11 @@ void loop() {
 
 
   // Render Navi's animations onto matrix frame buffer
-  //toggleNaviColor();
-  //navi.update(matrix);
+  toggleNaviColor();
+  navi.update(matrix);
 
-  maze.update(matrix, joystick);
+  //maze.update(matrix, joystick);
+
   matrix.update();
 
   delay(20);
