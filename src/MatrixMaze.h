@@ -3,6 +3,7 @@
 #include "LED_Matrix.h"
 #include "Joystick.h"
 #include "MatrixCursor.h"
+#include "IMU.h"
 
 /*
  * MatrixMaze
@@ -39,18 +40,21 @@ public:
     clearWalls();
   }
 
-  // Call once per loop(). Reads the stick and drives the state machine.
+  // Call once per loop(). Reads the stick (for menu/button input in every
+  // mode) and the IMU (for tilt movement, used only in PLAY) and drives
+  // the state machine.
   template <uint8_t W, uint8_t H, uint8_t PIN, EOrder ORDER>
-  void update(LEDMatrix<W, H, PIN, ORDER> &matrix, Joystick &stick) {
+  void update(LEDMatrix<W, H, PIN, ORDER> &matrix, Joystick &stick, IMU &imu) {
     stick.update();
-    handleInputs(matrix, stick);
+    imu.update();
+    handleInputs(matrix, stick, imu);
     drawMaze(matrix);
     drawCursor(matrix);
     if (_mode == Mode::WIN) drawWinAnimation(matrix);
   }
 
   template <uint8_t W, uint8_t H, uint8_t PIN, EOrder ORDER>
-  void handleInputs(LEDMatrix<W, H, PIN, ORDER> &matrix, Joystick &stick) {
+  void handleInputs(LEDMatrix<W, H, PIN, ORDER> &matrix, Joystick &stick, IMU &imu) {
     bool isPressed = stick.pressing();
     bool justPressed = isPressed && !_wasPressed;
     bool justReleased = !isPressed && _wasPressed;
@@ -112,7 +116,7 @@ public:
         break;
 
       case Mode::PLAY:
-        moveWithCollision(stick);
+        moveWithCollision(imu);
         if (_cursor.x() == _endX && _cursor.y() == _endY) {
           _mode = Mode::WIN;
           _winTime = millis();
@@ -406,11 +410,17 @@ private:
 
   // Stepped movement that refuses to enter a wall. This is why PLAY can't
   // just call _cursor.moveCursor() -- that moves unconditionally.
-  void moveWithCollision(Joystick &stick) {
+  //
+  // Templated on the input source rather than hardcoded to Joystick: both
+  // Joystick and IMU expose xNorm()/yNorm() in the same -1..1 shape, so
+  // this works unchanged for either -- it's what lets PLAY read tilt from
+  // the IMU while every other mode still reads the stick.
+  template <typename InputSource>
+  void moveWithCollision(InputSource &input) {
     if (millis() - _lastPlayMove < PLAY_MOVE_MS) return;
 
-    float nx = stick.xNorm();
-    float ny = stick.yNorm();
+    float nx = input.xNorm();
+    float ny = input.yNorm();
 
     int dx = 0, dy = 0;
     if (nx > 0.5f)       dx = 1;
