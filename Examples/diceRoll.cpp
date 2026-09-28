@@ -7,6 +7,7 @@ LEDMatrix<16, 16, 23> matrix; // Creates a matrix object with a
                               // 16 width, 16 height, data pin 23
                               // LEDMatrix<width, height, data_pin> objectName;
 
+//function prototypes so the compiler knows what functions are going to be called
 void rollDice();
 void drawDice1();
 void drawDice2();

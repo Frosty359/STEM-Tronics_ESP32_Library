@@ -6,6 +6,7 @@
 #include <Navi.h>
 #include <Arduino.h>
 #include <IMU.h>
+#include <MatrixCompass.h>
 
 // width, height, data pin
 LEDMatrix<16, 16, 23> matrix; // 16x16 matrix, data pin 23
@@ -14,6 +15,8 @@ MatrixCursor cursor(16, 16); // width, height, start x, start y
 MatrixDrawer drawer(cursor);
 MatrixMaze maze(cursor);
 IMU imu(19, 21, false, true);
+
+MatrixCompass compass(imu);
 
 Navi<16, 16, 23> navi(0, 0);
 
@@ -38,15 +41,20 @@ void loop() {
 
 
   // Render Navi's animations onto matrix frame buffer
-  //toggleNaviColor();
-  //navi.update(matrix);
+  toggleNaviColor();
+  navi.update(matrix);
 
-  maze.update(matrix, joystick, imu);
+  // Maze Game
+  //maze.update(matrix, joystick, imu);
+  //imu.update();
+
+  //matrix.clear();
+  //imu.update();
+  //compass.draw(matrix);
+  //Serial.println(compass.headingDegrees());
 
   matrix.update();
-
-  imu.update();
-
+  
   delay(20);
 }
 

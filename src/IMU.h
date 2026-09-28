@@ -59,6 +59,7 @@ public:
     if (!_mpu.setup(_address)) return false;
 
     _mpu.calibrateAccelGyro(); // board must be still & level at this moment
+    //_mpu.calibrateMag();
     return true;
   }
 
