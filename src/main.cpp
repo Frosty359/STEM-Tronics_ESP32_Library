@@ -16,7 +16,7 @@ MatrixDrawer drawer(cursor);
 MatrixMaze maze(cursor);
 IMU imu(19, 21, false, true);
 
-MatrixCompass compass(imu);
+MatrixCompass compass(imu, 30, true);
 
 Navi<16, 16, 23> navi(0, 0);
 
@@ -41,17 +41,17 @@ void loop() {
 
 
   // Render Navi's animations onto matrix frame buffer
-  toggleNaviColor();
-  navi.update(matrix);
+  //toggleNaviColor();
+  //navi.update(matrix);
 
   // Maze Game
   //maze.update(matrix, joystick, imu);
-  //imu.update();
+  imu.update();
 
-  //matrix.clear();
-  //imu.update();
-  //compass.draw(matrix);
-  //Serial.println(compass.headingDegrees());
+  matrix.clear();
+  imu.update();
+  compass.draw(matrix);
+  Serial.println(compass.headingDegrees());
 
   matrix.update();
   
