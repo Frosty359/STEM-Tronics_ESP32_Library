@@ -26,10 +26,37 @@ const int IN2_PIN = 14;
 const int ENABLE_PIN_B = 18; 
 const int IN3_PIN = 17; 
 const int IN4_PIN = 5; 
-const int MOTOR_SPEED = 255;
+const int MOTOR_SPEED = 75;
 
 bool lastButtonState = HIGH;
 void toggleNaviColor();
+
+void stick2Speed(){
+    // Overall speed (0 to 255)
+    int baseSpeed = joystick.yNorm() * 255;
+
+    // Steering adjustment (up to 155 PWM)
+    int turnAmount = joystick.xNorm() * 155;
+
+    // Right motor B speeds up; left motor A slows down
+    int speedA = baseSpeed - turnAmount;
+    int speedB = baseSpeed + turnAmount;
+
+    // Clamp motor speeds
+    speedA = constrain(speedA, 0, 255);
+    speedB = constrain(speedB, 0, 255);
+  
+    Serial.print("Speed A: ");
+    Serial.print(speedA);
+    Serial.print(", Speed B: ");
+    Serial.println(speedB);
+
+    // Apply motor speeds
+    analogWrite(ENABLE_PIN_A, speedA);
+    analogWrite(ENABLE_PIN_B, speedB);
+
+    joystick.update();
+}
 
 void setup() {
   Serial.begin(115200);
@@ -70,15 +97,22 @@ void loop() {
   //imu.update();
   //compass.draw(matrix);
 
+  stick2Speed();
+
+  // towards out 2
   digitalWrite(IN1_PIN, HIGH);
   digitalWrite(IN2_PIN, LOW);
-  digitalWrite(IN3_PIN, HIGH);
-  digitalWrite(IN4_PIN, LOW);
-  Serial.println("Motor running");
+
+  // towards out 3
+  digitalWrite(IN3_PIN, LOW);
+  digitalWrite(IN4_PIN, HIGH);
+
+
+  //Serial.println("Motor running");
 
   matrix.update();
   
-  //delay(20);
+  delay(20);
 }
 
 void toggleNaviColor(){
