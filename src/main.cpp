@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <IMU.h>
 #include <MatrixCompass.h>
+#include <ESP32Servo.h>
 
 // width, height, data pin
 LEDMatrix<16, 16, 23> matrix; // 16x16 matrix, data pin 23
@@ -19,6 +20,8 @@ IMU imu(19, 21, false, true);
 MatrixCompass compass(imu, 30, true);
 
 Navi<16, 16, 23> navi(0, 0);
+
+Servo servo1;
 
 const int ENABLE_PIN_A = 26; 
 const int IN1_PIN = 27; 
@@ -80,6 +83,8 @@ void setup() {
   analogWrite(ENABLE_PIN_A, MOTOR_SPEED);
   analogWrite(ENABLE_PIN_B, MOTOR_SPEED);
 
+  servo1.attach(15); // Attach servo to pin 15
+
 }
 
 void loop() {
@@ -99,16 +104,25 @@ void loop() {
 
   stick2Speed();
 
-  // towards out 2
-  digitalWrite(IN1_PIN, HIGH);
-  digitalWrite(IN2_PIN, LOW);
+  // towards out 1
+  digitalWrite(IN1_PIN, LOW);
+  digitalWrite(IN2_PIN, HIGH);
 
-  // towards out 3
-  digitalWrite(IN3_PIN, LOW);
-  digitalWrite(IN4_PIN, HIGH);
+  // towards out 4
+  digitalWrite(IN3_PIN, HIGH);
+  digitalWrite(IN4_PIN, LOW);
 
 
   //Serial.println("Motor running");
+
+  if (joystick.pressed()) {
+    // Move servo to 90 degrees when joystick button is pressed
+    servo1.write(90);
+  } else {
+    // Move servo back to 0 degrees when joystick button is released
+    servo1.write(0);
+  }
+
 
   matrix.update();
   

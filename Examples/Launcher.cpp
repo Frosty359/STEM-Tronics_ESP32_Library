@@ -67,13 +67,13 @@ void loop() {
     stick2Speed();
 
     // set the motor direction and speed
-    // towards out 2
-    digitalWrite(IN1_PIN, HIGH);
-    digitalWrite(IN2_PIN, LOW);
+    // towards out 1
+    digitalWrite(IN1_PIN, LOW);
+    digitalWrite(IN2_PIN, HIGH);
 
-    // towards out 3
-    digitalWrite(IN3_PIN, LOW);
-    digitalWrite(IN4_PIN, HIGH);
+    // towards out 4
+    digitalWrite(IN3_PIN, HIGH);
+    digitalWrite(IN4_PIN, LOW);
 
     Serial.println("Motor running");
 }
