@@ -91,12 +91,12 @@ void loop() {
 
 
   // Render Navi's animations onto matrix frame buffer
-  toggleNaviColor();
-  navi.update(matrix);
+  //toggleNaviColor();
+  //navi.update(matrix);
 
   // Maze Game
-  //maze.update(matrix, joystick, imu);
-  //imu.update();
+  maze.update(matrix, joystick, imu);
+  imu.update();
 
   //matrix.clear();
   //imu.update();
