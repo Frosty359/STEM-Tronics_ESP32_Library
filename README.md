@@ -1,4 +1,4 @@
-# STEM-Tronics LED Matrix
+# STEM-Tronics ESP-32 Library
 
 A library of C++ code and classes that helps new programmers, ages 8–18, learn to code on an **ESP-32** and peripherals like LED matrices, joysticks, IMUs, motors and servos.
 
